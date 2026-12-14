@@ -3,6 +3,7 @@ name: Mise à jour liste Allemagne
 on:
   schedule:
     - cron: '30 5 * * 1'    # chaque lundi à 5 h 30 UTC
+    - cron: '30 5 * * 4'    # deuxième essai le jeudi (site en maintenance lundi, par exemple)
   workflow_dispatch:         # bouton « Run workflow » pour lancer à la main
 
 permissions:
@@ -34,11 +35,19 @@ jobs:
       - name: Télécharger la Generalliste (BVL)
         run: python scripts/fetch_de.py --out generalliste.csv
 
+      # Site en maintenance : pas de fichier, l'avertissement a déjà été affiché, la liste actuelle est conservée
       - name: Convertir
-        run: python scripts/convert_de.py --input generalliste.csv
+        id: convert
+        run: |
+          if [ ! -f generalliste.csv ]; then
+            echo "done=non" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          python scripts/convert_de.py --input generalliste.csv
+          echo "done=oui" >> "$GITHUB_OUTPUT"
 
-      - name: Joindre les captures en cas d'échec
-        if: failure()
+      - name: Joindre les captures (échec ou maintenance)
+        if: always() && hashFiles('debug/**') != ''
         uses: actions/upload-artifact@v4
         with:
           name: debug-bltu
@@ -46,6 +55,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Enregistrer la liste si elle a changé
+        if: steps.convert.outputs.done == 'oui'
         run: |
           set -euo pipefail
           rm -f generalliste.csv
