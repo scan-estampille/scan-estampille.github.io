@@ -59,8 +59,21 @@ jobs:
         run: |
           set -euo pipefail
           rm -f generalliste.csv
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+
+          # Liste identique : on enregistre quand même la date de vérification (ETAB_AGR_DE.meta.json),
+          # affichée dans l'appli. Pas de nouvelle version : l'appli lit la date à la visite suivante.
           if [ -z "$(git status --porcelain ETAB_AGR_DE.txt)" ]; then
-            echo "Liste inchangée."
+            if [ -z "$(git status --porcelain ETAB_AGR_DE.meta.json)" ]; then
+              echo "Liste inchangée, déjà vérifiée aujourd'hui."
+              exit 0
+            fi
+            echo "Liste inchangée : enregistrement de la date de vérification."
+            git add ETAB_AGR_DE.meta.json
+            git commit -m "Liste Allemagne vérifiée, inchangée ($(date -u +%Y-%m-%d))"
+            git pull --rebase --autostash origin "${GITHUB_REF_NAME}"
+            git push
             exit 0
           fi
 
@@ -71,8 +84,6 @@ jobs:
           grep -q "VERSION = '$V'" sw.js || { echo "::error::VERSION introuvable dans sw.js"; exit 1; }
           grep -q "APP_VERSION = \"$V\"" index.html || { echo "::error::APP_VERSION introuvable dans index.html"; exit 1; }
 
-          git config user.name "github-actions[bot]"
-          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
           git add ETAB_AGR_DE.txt ETAB_AGR_DE.meta.json sw.js index.html
           git commit -m "MAJ liste Allemagne ($(date -u +%Y-%m-%d))"
           git pull --rebase --autostash origin "${GITHUB_REF_NAME}"
