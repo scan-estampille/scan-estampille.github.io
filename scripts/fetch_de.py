@@ -8,6 +8,10 @@ un navigateur sans écran (Playwright), affiche la Generalliste et clique sur «
 En cas d'échec, une capture d'écran et le code de la page sont enregistrés dans debug/ :
 le workflow GitHub les joint au rapport d'exécution pour comprendre ce qui a changé.
 
+Site en maintenance (« Maintenance… temporarily unavailable ») : ce n'est pas une panne du script.
+Le script affiche un simple avertissement, n'écrit pas de fichier et se termine normalement ;
+la liste allemande actuelle est conservée et le workflow réessaie à sa prochaine exécution.
+
 Usage :
   pip install playwright && python -m playwright install --with-deps chromium
   python scripts/fetch_de.py --out generalliste.csv
@@ -28,6 +32,17 @@ USER_AGENT = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
 STEP_TIMEOUT_MS = 15_000
 TIMEOUT_MS = 120_000
 DOWNLOAD_TIMEOUT_MS = 600_000   # l'export de ~16 000 lignes peut être long à préparer
+
+
+MAINTENANCE = re.compile(r"\bMaintenance\b|temporarily unavailable|Wartungsarbeiten|vorübergehend nicht (?:verfügbar|erreichbar)", re.I)
+
+
+def in_maintenance(page):
+    """Page de maintenance du BVL, en anglais ou en allemand."""
+    try:
+        return bool(MAINTENANCE.search(page.inner_text("body", timeout=5000)))
+    except Exception:
+        return False
 
 
 def save_debug(page, name):
@@ -154,11 +169,18 @@ def main():
             step = "export"          # « Export als CSV », en bas à gauche du tableau
             download_csv(page, args.out)
         except Exception as e:
+            if in_maintenance(page):
+                save_debug(page, "maintenance")
+                print("::warning title=Liste allemande non mise à jour::le site du BVL est en maintenance. "
+                      "La liste actuelle est conservée ; nouvel essai à la prochaine exécution.")
+                return
             save_debug(page, step)
             sys.exit(f"Échec à l'étape « {step} » : {e}")
         finally:
             browser.close()
 
+    if not os.path.exists(args.out):   # maintenance : rien à convertir
+        return
     size = os.path.getsize(args.out)
     print(f"Export enregistré : {args.out} ({size:,} octets)")
     if size < 500_000:
